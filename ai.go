@@ -16,13 +16,18 @@ import (
 )
 
 // The AI helper runs the user's own Claude Code CLI in print mode (no tools,
-// no MCP servers), so it needs no API key: it uses whatever account the CLI
-// is signed in with. Output streams to the UI as "ai:delta:<id>" events.
+// no MCP servers), or the Codex CLI (codex.go), so it needs no API key: it
+// uses whatever account the CLI is signed in with. Output streams to the UI as "ai:delta:<id>" events.
 
 type AIInfo struct {
-	CLI   bool   `json:"cli"`
+	CLI   bool   `json:"cli"` // the selected provider's CLI is installed
 	Path  string `json:"path"`
 	Model string `json:"model"`
+	// Provider is "claude" or "codex"; Claude/Codex report each CLI.
+	Provider   string `json:"provider"`
+	ClaudePath string `json:"claudePath"`
+	CodexPath  string `json:"codexPath"`
+	CodexModel string `json:"codexModel"`
 }
 
 type AIMsg struct {
@@ -45,9 +50,10 @@ type AIRequest struct {
 }
 
 type AIResult struct {
-	Text    string `json:"text"`
-	Error   string `json:"error,omitempty"`   // NO_CLI, AI_AUTH, CANCELED or a message
-	Session string `json:"session,omitempty"` // Claude Code session id of this run (see OpenInClaudeDesktop)
+	Text     string `json:"text"`
+	Error    string `json:"error,omitempty"`    // NO_CLI, AI_AUTH, AI_BLOCKED, CANCELED or a message
+	Session  string `json:"session,omitempty"`  // CLI session/thread id of this run (see OpenInClaudeDesktop)
+	Provider string `json:"provider,omitempty"` // which CLI answered
 }
 
 // aiSessionKey carries a *string through the context so runClaude can report
@@ -71,9 +77,50 @@ func claudeExe() string {
 	return findClaude()
 }
 
+func (a *App) aiProvider() string {
+	if a.store.Settings().AIProvider == "codex" {
+		return "codex"
+	}
+	return "claude"
+}
+
 func (a *App) AIStatus() AIInfo {
-	p := claudeExe()
-	return AIInfo{CLI: p != "", Path: p, Model: a.store.Settings().AIModel}
+	st := a.store.Settings()
+	info := AIInfo{Provider: a.aiProvider(), ClaudePath: claudeExe(), CodexPath: codexExe(), Model: st.AIModel, CodexModel: st.AICodexModel}
+	info.Path = info.ClaudePath
+	if info.Provider == "codex" {
+		info.Path = info.CodexPath
+	}
+	info.CLI = info.Path != ""
+	return info
+}
+
+// SetAIProvider picks the CLI the AI helper runs: "claude" or "codex".
+func (a *App) SetAIProvider(provider string) error {
+	st := a.store.Settings()
+	switch provider {
+	case "codex":
+		st.AIProvider = "codex"
+	case "claude", "":
+		st.AIProvider = ""
+	default:
+		return fmt.Errorf("unknown AI provider %q", provider)
+	}
+	return a.store.PutSettings(st)
+}
+
+func (a *App) SetAICodexModel(model string) error {
+	st := a.store.Settings()
+	st.AICodexModel = strings.TrimSpace(model)
+	return a.store.PutSettings(st)
+}
+
+// runAI streams one answer from the selected provider.
+func (a *App) runAI(ctx context.Context, system, prompt string, onDelta func(string)) (string, error) {
+	if a.aiProvider() == "codex" {
+		return a.runCodex(ctx, system, prompt, onDelta)
+	}
+	return a.runClaude(ctx, system, prompt, onDelta)
 }
 
 func (a *App) SetAIModel(model string) error {
@@ -271,7 +318,7 @@ func (a *App) startAI(reqID string, timeout time.Duration, job func(ctx context.
 			cancel()
 		}()
 		text, err := job(ctx, func(d string) { a.emit("ai:delta:"+reqID, d) })
-		res := AIResult{Text: text, Session: sid}
+		res := AIResult{Text: text, Session: sid, Provider: a.aiProvider()}
 		if err != nil {
 			res.Error = err.Error()
 			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
@@ -285,17 +332,30 @@ func (a *App) startAI(reqID string, timeout time.Duration, job func(ctx context.
 // AIAsk answers a question about the terminal (ask) or a selection (explain).
 func (a *App) AIAsk(reqID string, req AIRequest) {
 	a.startAI(reqID, 3*time.Minute, func(ctx context.Context, delta func(string)) (string, error) {
-		if req.Conversation == "" {
-			return a.runClaude(ctx, aiSystem(req.Kind), aiPrompt(req), delta)
+		// The panel always sends the recent history; a resumed CLI session
+		// already has it, so it only gets the new question.
+		system, full := aiSystem(req.Kind), aiPrompt(req)
+		bare := req
+		bare.History = nil
+		short := aiPrompt(bare)
+		if a.aiProvider() == "codex" {
+			return a.askCodex(ctx, req, system, full, short, delta)
 		}
-		out, err := a.runClaude(context.WithValue(ctx, aiConvKey{}, aiConv{req.Conversation, req.Resume}), aiSystem(req.Kind), aiPrompt(req), delta)
+		if req.Conversation == "" {
+			return a.runClaude(ctx, system, full, delta)
+		}
+		prompt := full
+		if req.Resume {
+			prompt = short
+		}
+		out, err := a.runClaude(context.WithValue(ctx, aiConvKey{}, aiConv{req.Conversation, req.Resume}), system, prompt, delta)
 		switch {
 		case err != nil && req.Resume && strings.Contains(err.Error(), "No conversation found"):
 			// The CLI lost the session (cleaned up): start it again under the same id.
-			out, err = a.runClaude(context.WithValue(ctx, aiConvKey{}, aiConv{req.Conversation, false}), aiSystem(req.Kind), aiPrompt(req), delta)
+			out, err = a.runClaude(context.WithValue(ctx, aiConvKey{}, aiConv{req.Conversation, false}), system, full, delta)
 		case err != nil && !req.Resume && strings.Contains(err.Error(), "already in use"):
 			// An earlier question started the session but failed before reporting it.
-			out, err = a.runClaude(context.WithValue(ctx, aiConvKey{}, aiConv{req.Conversation, true}), aiSystem(req.Kind), aiPrompt(req), delta)
+			out, err = a.runClaude(context.WithValue(ctx, aiConvKey{}, aiConv{req.Conversation, true}), system, short, delta)
 		}
 		return out, err
 	})
@@ -336,7 +396,7 @@ func (a *App) AISummarizeLog(reqID, rel string) {
 			return "", errors.New(T("ai.emptyLog"))
 		}
 		prompt := "Session log (" + filepath.ToSlash(rel) + "):\n<log>\n" + logForAI(text) + "\n</log>\n\nWrite the work report."
-		out, err := a.runClaude(ctx, aiSystem("summary"), prompt, delta)
+		out, err := a.runAI(ctx, aiSystem("summary"), prompt, delta)
 		if err == nil && strings.TrimSpace(out) != "" {
 			_ = os.WriteFile(summaryPath(p), []byte(out), 0o644)
 		}
@@ -351,6 +411,6 @@ func (a *App) AISummarizeText(reqID, name, text string) {
 			return "", errors.New(T("ai.emptyLog"))
 		}
 		prompt := "Terminal scrollback of " + name + ":\n<log>\n" + logForAI(text) + "\n</log>\n\nWrite the work report."
-		return a.runClaude(ctx, aiSystem("summary"), prompt, delta)
+		return a.runAI(ctx, aiSystem("summary"), prompt, delta)
 	})
 }

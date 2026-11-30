@@ -134,7 +134,11 @@ export function ScanImports():Promise<Array<main.ImportSource>>;
 
 export function SearchLogs(arg1:string):Promise<Array<main.LogHit>>;
 
+export function SetAICodexModel(arg1:string):Promise<void>;
+
 export function SetAIModel(arg1:string):Promise<void>;
+
+export function SetAIProvider(arg1:string):Promise<void>;
 
 export function SetActiveTab(arg1:string):Promise<void>;
 

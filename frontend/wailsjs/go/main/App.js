@@ -266,8 +266,16 @@ export function SearchLogs(arg1) {
   return window['go']['main']['App']['SearchLogs'](arg1);
 }
 
+export function SetAICodexModel(arg1) {
+  return window['go']['main']['App']['SetAICodexModel'](arg1);
+}
+
 export function SetAIModel(arg1) {
   return window['go']['main']['App']['SetAIModel'](arg1);
+}
+
+export function SetAIProvider(arg1) {
+  return window['go']['main']['App']['SetAIProvider'](arg1);
 }
 
 export function SetActiveTab(arg1) {

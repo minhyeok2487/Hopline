@@ -90,7 +90,9 @@ type Settings struct {
 	LogDir    string `json:"logDir,omitempty"`    // "" = Documents\Hopline\logs
 	LogStamps *bool  `json:"logStamps,omitempty"` // nil = default (on)
 
-	AIModel string `json:"aiModel,omitempty"` // "" = Claude Code's default
+	AIModel      string `json:"aiModel,omitempty"`      // "" = Claude Code's default
+	AIProvider   string `json:"aiProvider,omitempty"`   // "" = claude, or "codex"
+	AICodexModel string `json:"aiCodexModel,omitempty"` // "" = Codex's default
 }
 
 type storeFile struct {

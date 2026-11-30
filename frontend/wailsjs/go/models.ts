@@ -4,6 +4,10 @@ export namespace main {
 	    cli: boolean;
 	    path: string;
 	    model: string;
+	    provider: string;
+	    claudePath: string;
+	    codexPath: string;
+	    codexModel: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new AIInfo(source);
@@ -14,6 +18,10 @@ export namespace main {
 	        this.cli = source["cli"];
 	        this.path = source["path"];
 	        this.model = source["model"];
+	        this.provider = source["provider"];
+	        this.claudePath = source["claudePath"];
+	        this.codexPath = source["codexPath"];
+	        this.codexModel = source["codexModel"];
 	    }
 	}
 	export class AIMsg {

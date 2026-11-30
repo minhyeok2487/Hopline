@@ -1829,7 +1829,7 @@ async function settingsDialog(before = null) {
     if ($('.modal-bg')) return;
     before = before ?? JSON.stringify(prefs); // kept across a language re-render so Cancel still reverts
     const [closeToTray, autostart, updateCheck, version, logSet, ai] = await Promise.all([App.GetCloseToTray(), App.GetAutostart(), App.GetUpdateCheck(), App.GetVersion(), App.GetLogSettings(), App.AIStatus()])
-        .catch(() => [true, false, true, '', {auto: false, stamps: true, dir: ''}, {cli: false, model: ''}]);
+        .catch(() => [true, false, true, '', {auto: false, stamps: true, dir: ''}, {cli: false, model: '', provider: 'claude', claudePath: '', codexPath: '', codexModel: ''}]);
     if ($('.modal-bg')) return;
     const seg = (key, opts) => `<div class="seg" data-pref="${key}">${opts.map(([v, l]) => `<button type="button" data-v="${v}" class="${String(prefs[key]) === String(v) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
     const chk = (key, label) => `<span></span><label class="chk"><input type="checkbox" data-pref="${key}" ${prefs[key] ? 'checked' : ''}/> ${label}</label>`;
@@ -1859,8 +1859,11 @@ async function settingsDialog(before = null) {
         <label>${t('log.dir')}</label><div class="inline"><input name="logDir" value="${esc(logSet.dir)}" spellcheck="false"/><button type="button" data-x="log-pick">${t('common.browse')}</button><button type="button" class="icon" data-x="log-open" title="${t('log.openDir')}">${icon('folderOpen')}</button></div>
         <p class="full hint">${t('log.dirHint')}</p>
         <h4>${t('ai.sec')}</h4>
-        <label>Claude Code</label><span class="hint">${ai.cli ? `<b style="color:var(--ok)">${t('ai.cliFound')}</b> <span class="mono">${esc(ai.path)}</span>` : t('ai.cliMissing')}</span>
-        <label>${t('ai.model')}</label><select name="aiModel">${[['', t('ai.modelDefault')], ['sonnet', 'Sonnet'], ['opus', 'Opus'], ['haiku', t('ai.modelFast')]].map(([v, l]) => `<option value="${v}" ${ai.model === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        <label>${t('ai.provider')}</label><select name="aiProvider">${[['claude', 'Claude Code'], ['codex', 'Codex (ChatGPT)']].map(([v, l]) => `<option value="${v}" ${ai.provider === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        <label>Claude Code</label><span class="hint">${ai.claudePath ? `<b style="color:var(--ok)">${t('ai.cliFound')}</b> <span class="mono">${esc(ai.claudePath)}</span>` : t('ai.cliMissing')}</span>
+        <label>Codex</label><span class="hint">${ai.codexPath ? `<b style="color:var(--ok)">${t('ai.cliFound')}</b> <span class="mono">${esc(ai.codexPath)}</span>` : t('ai.codexMissing')}</span>
+        <label>Claude ${t('ai.model')}</label><select name="aiModel">${[['', t('ai.modelDefault')], ['sonnet', 'Sonnet'], ['opus', 'Opus'], ['haiku', t('ai.modelFast')]].map(([v, l]) => `<option value="${v}" ${ai.model === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        <label>Codex ${t('ai.model')}</label><input name="aiCodexModel" value="${esc(ai.codexModel || '')}" placeholder="${t('ai.codexModelDefault')}" spellcheck="false"/>
         ${chk('aiChip', t('set.aiChip'))}
         <h4>${t('set.secWindow')}</h4>
         <span></span><label class="chk"><input type="checkbox" name="closeToTray" ${closeToTray ? 'checked' : ''}/> ${t('set.closeToTray')}</label>
@@ -1919,9 +1922,13 @@ async function settingsDialog(before = null) {
             const upd = r.querySelector('[name=updateCheck]').checked;
             const logNew = {auto: r.querySelector('[name=logAuto]').checked, stamps: r.querySelector('[name=logStamps]').checked, dir: r.querySelector('[name=logDir]').value.trim()};
             const model = r.querySelector('[name=aiModel]').value;
+            const provider = r.querySelector('[name=aiProvider]').value;
+            const codexModel = r.querySelector('[name=aiCodexModel]').value.trim();
             try {
                 if (logNew.auto !== logSet.auto || logNew.stamps !== logSet.stamps || logNew.dir !== logSet.dir) await App.SetLogSettings(logNew);
                 if (model !== (ai.model || '')) await App.SetAIModel(model);
+                if (provider !== ai.provider) { await App.SetAIProvider(provider); aiProvider = provider; renderAI(); }
+                if (codexModel !== (ai.codexModel || '')) await App.SetAICodexModel(codexModel);
                 if (tray !== closeToTray) await App.SetCloseToTray(tray);
                 if (auto !== autostart) await App.SetAutostart(auto);
                 if (upd !== updateCheck) await App.SetUpdateCheck(upd);
@@ -2456,9 +2463,13 @@ function confirmInline(host, text) {
 // ---------------------------------------------------------------- AI helper
 
 const AI_ERR = {
-    NO_CLI: 'ai.err.noCli', AI_AUTH: 'ai.err.auth', CANCELED: 'ai.err.canceled', timeout: 'ai.err.timeout',
+    NO_CLI: 'ai.err.noCli', AI_AUTH: 'ai.err.auth', AI_BLOCKED: 'ai.err.blocked', CANCELED: 'ai.err.canceled', timeout: 'ai.err.timeout',
 };
-const aiErrText = (e) => (AI_ERR[e] ? t(AI_ERR[e]) : t('ai.err.other', {e}));
+const AI_ERR_CODEX = {NO_CLI: 'ai.err.noCodex', AI_AUTH: 'ai.err.authCodex'};
+const aiErrText = (e, provider = aiProvider) => {
+    const k = (provider === 'codex' && AI_ERR_CODEX[e]) || AI_ERR[e];
+    return k ? t(k) : t('ai.err.other', {e});
+};
 const newReqId = () => 'r' + Math.random().toString(36).slice(2, 10);
 
 // Visible terminal text: the last n lines up to the cursor, wrapped rows joined.
@@ -2516,10 +2527,12 @@ function wireCommands(root, getTab) {
 }
 
 let hasClaudeDesktop = false;
+let aiProvider = 'claude'; // the CLI the helper runs: claude | codex (Settings)
 
-// One Claude Code session per tab conversation ("New conversation" starts another).
+// One CLI session per tab conversation ("New conversation" starts another).
+// provider is the CLI that holds that session.
 function newAIConversation() {
-    return {msgs: [], busy: null, conv: crypto.randomUUID(), started: false, session: ''};
+    return {msgs: [], busy: null, conv: crypto.randomUUID(), started: false, session: '', provider: ''};
 }
 
 function toggleAI(open = !prefs.aiOpen) {
@@ -2552,7 +2565,7 @@ function renderAI() {
             ? `${m.quote ? `<pre class="quote">${esc(m.quote)}</pre>` : ''}<div>${esc(m.text)}</div>`
             : (m.text ? renderMD(m.text, {commands: true, labels: mdLabels()}) : '<div class="typing"><i></i><i></i><i></i></div>')}</div>`).join('');
     }
-    panel.querySelector('[data-x=ai-desktop]').classList.toggle('hidden', !(hasClaudeDesktop && tab.ai.session && !tab.ai.busy));
+    panel.querySelector('[data-x=ai-desktop]').classList.toggle('hidden', !(hasClaudeDesktop && tab.ai.session && tab.ai.provider === 'claude' && !tab.ai.busy));
     panel.querySelector('[data-x=ai-send]').innerHTML = tab.ai.busy ? `${icon('stop')}<span>${t('ai.stop')}</span>` : `${icon('send')}<span>${t('ai.send')}</span>`;
     log.scrollTop = log.scrollHeight;
 }
@@ -2560,9 +2573,13 @@ function renderAI() {
 async function askAI(tab, {question, kind = 'ask', quote = '', context = null}) {
     if (tab.ai.busy) return;
     const withScreen = $('#ai [name=ai-screen]').checked;
-    // Once the conversation's CLI session has an answer, Claude keeps the history itself.
+    // Switched CLI in Settings: the old session lives in the other CLI, so start a
+    // new one there and carry the conversation over as history.
+    if (tab.ai.provider && tab.ai.provider !== aiProvider) Object.assign(tab.ai, {conv: crypto.randomUUID(), started: false, session: '', provider: ''});
+    // Once the conversation's CLI session has an answer, the CLI keeps the history
+    // itself; it is still sent so the app can start over if the CLI lost it.
     const resume = tab.ai.started;
-    const history = resume ? [] : tab.ai.msgs.filter((m) => !m.error).slice(-6).map((m) => ({role: m.role, text: (m.quote ? m.quote + '\n' : '') + m.text}));
+    const history = tab.ai.msgs.filter((m) => !m.error).slice(-6).map((m) => ({role: m.role, text: (m.quote ? m.quote + '\n' : '') + m.text}));
     tab.ai.msgs.push({role: 'user', text: question || t('ai.explainQ'), quote});
     const ans = {role: 'assistant', text: ''};
     tab.ai.msgs.push(ans);
@@ -2581,8 +2598,8 @@ async function askAI(tab, {question, kind = 'ask', quote = '', context = null}) 
     renderAI();
     const res = await s.done;
     tab.ai.busy = null;
-    if (res.session) { tab.ai.session = res.session; tab.ai.started = true; }
-    if (res.error && res.error !== 'CANCELED') { ans.text = aiErrText(res.error); ans.error = true; }
+    if (res.session) { tab.ai.session = res.session; tab.ai.started = true; tab.ai.provider = res.provider || aiProvider; }
+    if (res.error && res.error !== 'CANCELED') { ans.text = aiErrText(res.error, res.provider); ans.error = true; }
     else ans.text = res.text || ans.text || t('ai.err.empty');
     if (state.active === tab) renderAI();
 }
@@ -2607,6 +2624,7 @@ async function askAI(tab, {question, kind = 'ask', quote = '', context = null}) 
     panel.querySelector('[data-x=ai-close]').onclick = () => toggleAI(false);
     // Test: hand the conversation to the Claude desktop app (claude://resume, the app's own link).
     App.HasClaudeDesktop().then((v) => { hasClaudeDesktop = v; renderAI(); }).catch(() => {});
+    App.AIStatus().then((i) => { aiProvider = i.provider || 'claude'; }).catch(() => {});
     panel.querySelector('[data-x=ai-desktop]').onclick = async () => {
         const tab = state.active;
         if (!tab?.ai.session) return;
