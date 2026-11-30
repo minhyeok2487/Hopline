@@ -2045,6 +2045,9 @@ async function mcpDialog() {
         <h4>Claude Code</h4>
         <span></span><div class="inline claude-btns"><button type="button" class="primary" data-x="claude">${icon('bot')}${t('mcp.connectClaude')}</button><button type="button" data-x="prompt">${t('mcp.copyPrompt')}</button></div>
         <p class="full hint">${t('mcp.claudeHint')}</p>
+        <h4>Codex (ChatGPT)</h4>
+        <span></span><div class="inline claude-btns"><button type="button" class="primary" data-x="codex">${icon('bot')}${t('mcp.connectCodex')}</button><button type="button" data-x="codex-cfg">${t('mcp.copyCodexCfg')}</button></div>
+        <p class="full hint">${t('mcp.codexHint')}</p>
         <h4>${t('mcp.manual')}</h4>
         ${info.command ? `<label class="full">${t('mcp.cmdLabel')}</label>
         <textarea class="full" name="cmd" rows="3" readonly>${esc(info.command)}</textarea>
@@ -2073,6 +2076,25 @@ async function mcpDialog() {
                     else toast(t('mcp.noCli') + kept, 'err');
                 } catch (err) { toast(String(err), 'err'); }
                 b.disabled = false;
+            });
+            r.querySelector('[data-x=codex]').addEventListener('click', async (e) => {
+                const b = e.currentTarget;
+                b.disabled = true;
+                try {
+                    await ensureOn();
+                    const res = await App.ConnectCodex();
+                    const kept = res.skillKept ? ' ' + t('mcp.skillKept') : '';
+                    if (res.registered) toast(t('mcp.codexDone') + kept, 'ok');
+                    else toast(t('mcp.noCodex') + kept, 'err');
+                } catch (err) { toast(String(err), 'err'); }
+                b.disabled = false;
+            });
+            r.querySelector('[data-x=codex-cfg]').addEventListener('click', async () => {
+                try {
+                    await ensureOn();
+                    ClipboardSetText(await App.GetCodexSetupText());
+                    toast(t('mcp.codexCfgCopied'), 'ok');
+                } catch (err) { toast(String(err), 'err'); }
             });
             r.querySelector('[data-x=prompt]').addEventListener('click', async () => {
                 try {

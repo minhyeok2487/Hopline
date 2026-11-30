@@ -26,6 +26,8 @@ export function ConnectAdhoc(arg1:string,arg2:main.Session,arg3:string,arg4:numb
 
 export function ConnectClaudeCode():Promise<main.ClaudeSetup>;
 
+export function ConnectCodex():Promise<main.CodexSetup>;
+
 export function CreateFolder(arg1:string):Promise<void>;
 
 export function DeleteCheck(arg1:string):Promise<void>;
@@ -47,6 +49,8 @@ export function GetAutostart():Promise<boolean>;
 export function GetClaudeSetupPrompt():Promise<string>;
 
 export function GetCloseToTray():Promise<boolean>;
+
+export function GetCodexSetupText():Promise<string>;
 
 export function GetLogSettings():Promise<main.LogSettings>;
 

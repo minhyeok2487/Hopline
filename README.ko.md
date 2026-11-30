@@ -74,6 +74,7 @@ Hopline은 로컬 [MCP(Model Context Protocol)](https://modelcontextprotocol.io)
 1. 상단 **MCP** 버튼을 누르고 **Claude Code에 연결**을 누릅니다. Hopline이 서버를 켜고(`127.0.0.1:7781` 전용, 토큰 인증) Claude Code에 등록한 뒤 [`hopline` 스킬](skills/hopline/SKILL.md)을 설치합니다. 스킬은 Claude가 장비에서 안전하게 일하는 순서를 알려 줍니다(열린 탭 먼저 확인, 기본은 조회만, 변경은 승인 후, 결과는 요약 표로).
    - 이 PC에 `claude` 명령이 없으면 **Claude용 설정 문구 복사**를 눌러 Claude Code 채팅에 붙여넣으세요. Claude가 등록과 스킬 저장을 직접 합니다.
    - 직접 하고 싶다면 창에 나오는 `claude mcp add ...` 명령을 실행해도 됩니다.
+   - Claude 대신 ChatGPT의 **Codex**(앱 또는 CLI)를 쓴다면 **Codex에 연결**을 누르세요. `~/.codex/config.toml`에 hopline을 등록하고 스킬을 `~/.agents/skills`에 설치합니다. Codex가 없는 PC는 **Codex 설정 복사**로 받은 내용을 config.toml에 붙여넣으면 됩니다.
 2. Claude Code에서 새 세션을 엽니다. Hopline을 켜 둔 채 AI에게 요청합니다. 예: *"hopline으로 core-sw01에 접속해서 인터페이스 상태 보여줘. 조회 명령만 실행해."*
 
 | 도구 | 하는 일 |

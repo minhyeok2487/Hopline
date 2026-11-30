@@ -50,6 +50,10 @@ export function ConnectClaudeCode() {
   return window['go']['main']['App']['ConnectClaudeCode']();
 }
 
+export function ConnectCodex() {
+  return window['go']['main']['App']['ConnectCodex']();
+}
+
 export function CreateFolder(arg1) {
   return window['go']['main']['App']['CreateFolder'](arg1);
 }
@@ -92,6 +96,10 @@ export function GetClaudeSetupPrompt() {
 
 export function GetCloseToTray() {
   return window['go']['main']['App']['GetCloseToTray']();
+}
+
+export function GetCodexSetupText() {
+  return window['go']['main']['App']['GetCodexSetupText']();
 }
 
 export function GetLogSettings() {

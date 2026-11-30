@@ -77,8 +77,16 @@ func claudeExe() string {
 	return findClaude()
 }
 
+// aiProvider is the CLI the helper runs. Until the user picks one, it is
+// Claude Code, or Codex when only Codex is installed (ChatGPT-only users).
 func (a *App) aiProvider() string {
-	if a.store.Settings().AIProvider == "codex" {
+	switch a.store.Settings().AIProvider {
+	case "codex":
+		return "codex"
+	case "claude":
+		return "claude"
+	}
+	if claudeExe() == "" && codexExe() != "" {
 		return "codex"
 	}
 	return "claude"
@@ -99,10 +107,8 @@ func (a *App) AIStatus() AIInfo {
 func (a *App) SetAIProvider(provider string) error {
 	st := a.store.Settings()
 	switch provider {
-	case "codex":
-		st.AIProvider = "codex"
-	case "claude", "":
-		st.AIProvider = ""
+	case "codex", "claude", "":
+		st.AIProvider = provider
 	default:
 		return fmt.Errorf("unknown AI provider %q", provider)
 	}

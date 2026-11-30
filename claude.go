@@ -34,7 +34,10 @@ func skillFile() string {
 // installSkill writes the bundled skill. With onlyUpdate it touches nothing
 // unless an older Hopline-installed copy is already there.
 func installSkill(onlyUpdate bool) (string, error) {
-	p := skillFile()
+	return installSkillAt(skillFile(), onlyUpdate)
+}
+
+func installSkillAt(p string, onlyUpdate bool) (string, error) {
 	old, err := os.ReadFile(p)
 	switch {
 	case err == nil && string(old) == skillMD:
@@ -153,4 +156,5 @@ func (a *App) GetClaudeSetupPrompt() string {
 // updateSkill refreshes an installed, unedited skill after Hopline updates.
 func updateSkill() {
 	_, _ = installSkill(true)
+	_, _ = installSkillAt(codexSkillFile(), true)
 }
