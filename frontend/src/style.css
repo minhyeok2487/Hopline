@@ -352,6 +352,7 @@ main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .modal .f .inline { display: flex; gap: 6px; align-items: center; }
 .modal .f .inline > * { flex: 1; min-width: 0; }
 .modal .f .inline > button, .modal .f .inline > output { flex: none; }
+.modal .f .ai-conn-state { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .modal .f h4 { grid-column: 1 / -1; margin: 10px 0 0; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); font-weight: 600; }
 .modal .f h4:first-child { margin-top: 0; }
 .modal .chk { display: flex; align-items: center; gap: 7px; color: var(--fg) !important; }

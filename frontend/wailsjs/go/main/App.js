@@ -86,6 +86,10 @@ export function ExportBackup(arg1, arg2) {
   return window['go']['main']['App']['ExportBackup'](arg1, arg2);
 }
 
+export function GetAIConnections() {
+  return window['go']['main']['App']['GetAIConnections']();
+}
+
 export function GetAutostart() {
   return window['go']['main']['App']['GetAutostart']();
 }

@@ -116,3 +116,60 @@ func (a *App) GetCodexSetupText() string {
 	}
 	return codexMCPConfig(info.URL, info.Token)
 }
+
+// AIConnections says whether each AI client is registered with this
+// Hopline's MCP server (current URL and token), for the Settings dialog.
+type AIConnections struct {
+	Claude bool `json:"claude"`
+	Codex  bool `json:"codex"`
+}
+
+func (a *App) GetAIConnections() AIConnections {
+	info := a.GetMCPInfo()
+	if info.Token == "" {
+		return AIConnections{}
+	}
+	return AIConnections{Claude: claudeHasHopline(info.URL, info.Token), Codex: codexHasHopline(info.URL, info.Token)}
+}
+
+func claudeConfigFile() string {
+	if p := os.Getenv("HOPLINE_CLAUDE_JSON"); p != "" { // tests
+		return p
+	}
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, ".claude.json")
+}
+
+func claudeHasHopline(url, token string) bool {
+	b, err := os.ReadFile(claudeConfigFile())
+	if err != nil {
+		return false
+	}
+	var cfg struct {
+		MCPServers map[string]struct {
+			URL     string            `json:"url"`
+			Headers map[string]string `json:"headers"`
+		} `json:"mcpServers"`
+	}
+	if json.Unmarshal(b, &cfg) != nil {
+		return false
+	}
+	s, ok := cfg.MCPServers["hopline"]
+	return ok && s.URL == url && s.Headers["Authorization"] == "Bearer "+token
+}
+
+// codexHasHopline checks the entry ConnectCodex writes; it doesn't need a
+// full TOML parser for that.
+func codexHasHopline(url, token string) bool {
+	b, err := os.ReadFile(filepath.Join(codexHome(), "config.toml"))
+	if err != nil {
+		return false
+	}
+	s := strings.ReplaceAll(string(b), "\r\n", "\n")
+	i := strings.Index(s, "[mcp_servers.hopline]\n")
+	if i < 0 {
+		return false
+	}
+	return strings.Contains(s[i:], fmt.Sprintf("url = %q", url)) &&
+		strings.Contains(s[i:], fmt.Sprintf("Authorization = %q", "Bearer "+token))
+}

@@ -1,5 +1,19 @@
 export namespace main {
 	
+	export class AIConnections {
+	    claude: boolean;
+	    codex: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new AIConnections(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.claude = source["claude"];
+	        this.codex = source["codex"];
+	    }
+	}
 	export class AIInfo {
 	    cli: boolean;
 	    path: string;

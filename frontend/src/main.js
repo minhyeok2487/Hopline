@@ -1860,8 +1860,8 @@ async function settingsDialog(before = null) {
         <p class="full hint">${t('log.dirHint')}</p>
         <h4>${t('ai.sec')}</h4>
         <label>${t('ai.provider')}</label><select name="aiProvider">${[['claude', 'Claude Code'], ['codex', 'Codex (ChatGPT)']].map(([v, l]) => `<option value="${v}" ${ai.provider === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
-        <label>Claude Code</label><span class="hint">${ai.claudePath ? `<b style="color:var(--ok)">${t('ai.cliFound')}</b> <span class="mono">${esc(ai.claudePath)}</span>` : t('ai.cliMissing')}</span>
-        <label>Codex</label><span class="hint">${ai.codexPath ? `<b style="color:var(--ok)">${t('ai.cliFound')}</b> <span class="mono">${esc(ai.codexPath)}</span>` : t('ai.codexMissing')}</span>
+        <label>Claude Code</label><div class="inline ai-conn" data-el="conn-claude"></div>
+        <label>Codex</label><div class="inline ai-conn" data-el="conn-codex"></div>
         <label>Claude ${t('ai.model')}</label><select name="aiModel">${[['', t('ai.modelDefault')], ['sonnet', 'Sonnet'], ['opus', 'Opus'], ['haiku', t('ai.modelFast')]].map(([v, l]) => `<option value="${v}" ${ai.model === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
         <label>Codex ${t('ai.model')}</label><input name="aiCodexModel" value="${esc(ai.codexModel || '')}" placeholder="${t('ai.codexModelDefault')}" spellcheck="false"/>
         ${chk('aiChip', t('set.aiChip'))}
@@ -1892,6 +1892,28 @@ async function settingsDialog(before = null) {
                 applyTheme();
                 r.querySelector('#scheme-preview').innerHTML = schemePreview(prefs.termScheme);
             };
+            // Each AI client: installed? connected to this Hopline (MCP + skill)? One click connects it.
+            const renderConn = async () => {
+                const c = await App.GetAIConnections().catch(() => ({}));
+                for (const [k, path, missing, fn] of [['claude', ai.claudePath, 'ai.cliMissing', 'ConnectClaudeCode'], ['codex', ai.codexPath, 'ai.codexMissing', 'ConnectCodex']]) {
+                    const el = r.querySelector(`[data-el=conn-${k}]`);
+                    if (!path) { el.innerHTML = `<span class="hint">${t(missing)}</span>`; continue; }
+                    el.innerHTML = `<span class="hint ai-conn-state" title="${esc(path)}">${c[k] ? `<b style="color:var(--ok)">${t('ai.connected')}</b>` : `<b>${t('ai.cliFound')}</b> · ${t('ai.notConnected')}`}</span>
+                        <button type="button" class="${c[k] ? '' : 'primary'}">${t(c[k] ? 'ai.reconnect' : 'ai.connect')}</button>`;
+                    el.querySelector('button').onclick = async (e) => {
+                        e.currentTarget.disabled = true;
+                        try {
+                            const res = await App[fn]();
+                            const kept = res.skillKept ? ' ' + t('mcp.skillKept') : '';
+                            if (res.registered) toast(t(k === 'codex' ? 'mcp.codexDone' : 'mcp.claudeDone') + kept, 'ok');
+                            else toast(t(k === 'codex' ? 'mcp.noCodex' : 'mcp.noCli') + kept, 'err');
+                            refreshMcpButton();
+                        } catch (err) { toast(String(err), 'err'); }
+                        renderConn();
+                    };
+                }
+            };
+            renderConn();
             r.querySelector('[data-x=hl-rules]').onclick = () => editHlRules();
             r.querySelector('[data-x=log-pick]').onclick = async () => {
                 const d = await App.PickLogDir().catch(() => '');

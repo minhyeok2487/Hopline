@@ -44,6 +44,8 @@ export function Disconnect(arg1:string):Promise<void>;
 
 export function ExportBackup(arg1:string,arg2:boolean):Promise<string>;
 
+export function GetAIConnections():Promise<main.AIConnections>;
+
 export function GetAutostart():Promise<boolean>;
 
 export function GetClaudeSetupPrompt():Promise<string>;

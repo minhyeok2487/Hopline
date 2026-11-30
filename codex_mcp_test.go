@@ -79,3 +79,29 @@ func TestConnectCodexLive(t *testing.T) {
 	}
 	t.Logf("config.toml:\n%s", strings.ReplaceAll(string(cfg), a.store.Settings().MCPToken, "<token>"))
 }
+
+func TestAIConnections(t *testing.T) {
+	a := &App{store: &Store{dir: t.TempDir()}, noEvents: true}
+	if _, err := a.SetMCPEnabled(false, freePort(t)); err != nil {
+		t.Fatal(err)
+	}
+	info := a.GetMCPInfo()
+	cj := filepath.Join(t.TempDir(), ".claude.json")
+	t.Setenv("HOPLINE_CLAUDE_JSON", cj)
+	home := t.TempDir()
+	t.Setenv("CODEX_HOME", home)
+	if c := a.GetAIConnections(); c.Claude || c.Codex {
+		t.Fatalf("nothing registered yet: %+v", c)
+	}
+	_ = os.WriteFile(cj, []byte(`{"mcpServers":{"hopline":{"type":"http","url":"`+info.URL+`","headers":{"Authorization":"Bearer `+info.Token+`"}}}}`), 0o600)
+	_ = os.WriteFile(filepath.Join(home, "config.toml"), []byte("model = \"x\"\r\n\r\n"+strings.ReplaceAll(codexMCPConfig(info.URL, info.Token), "\n", "\r\n")), 0o600)
+	if c := a.GetAIConnections(); !c.Claude || !c.Codex {
+		t.Fatalf("both registered: %+v", c)
+	}
+	if _, err := a.RegenerateMCPToken(); err != nil {
+		t.Fatal(err)
+	}
+	if c := a.GetAIConnections(); c.Claude || c.Codex {
+		t.Fatalf("a new token needs connecting again: %+v", c)
+	}
+}
