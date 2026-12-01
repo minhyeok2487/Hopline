@@ -1,11 +1,11 @@
 {
-    "version": "0.9.6",
+    "version": "0.9.7",
     "description": "Lightweight SSH, SFTP and serial terminal for Windows with a built-in MCP server",
     "homepage": "https://github.com/minhyeok2487/Hopline",
     "license": "MIT",
     "notes": "Hopline needs the Microsoft Edge WebView2 runtime (built into Windows 11).",
-    "url": "https://github.com/minhyeok2487/Hopline/releases/download/v0.9.6/Hopline.zip",
-    "hash": "90eda1f20aaa5ed85513873163498cdfe21f39db7c3504389b4732af6cb6cf6d",
+    "url": "https://github.com/minhyeok2487/Hopline/releases/download/v0.9.7/Hopline.zip",
+    "hash": "57aa9530e55b9fec59ac1c7886fe744ef7b482b4373341ae32d3e80ba2cabc85",
     "bin": "Hopline.exe",
     "shortcuts": [
         [
