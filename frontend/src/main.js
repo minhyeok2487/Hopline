@@ -480,6 +480,13 @@ async function moveSessionDialog(s) {
     if (to && to.f !== (s.folder || '')) folderOk(() => App.MoveSession(s.id, to.f));
 }
 
+// The session's place in the tree ("folder/name"), to paste when asking an AI
+// about it: the MCP tools accept it wherever they take a session.
+function copyPath(p) {
+    ClipboardSetText(p);
+    toast(t('sess.pathCopied', {p}), 'ok');
+}
+
 $('#sess-tree').addEventListener('contextmenu', (e) => {
     e.preventDefault();
     const f = e.target.closest('.folder');
@@ -490,6 +497,7 @@ $('#sess-tree').addEventListener('contextmenu', (e) => {
             {label: t('sess.newHere'), icon: 'plus', fn: () => { toggleFolder(p, true); editSession({folder: p}); }},
             {label: t('sess.newSub'), icon: 'folderPlus', fn: () => newFolder(p)},
             {label: t('sess.renameFolder'), fn: () => renameFolder(p)},
+            {label: t('sess.copyPath'), icon: 'copy', fn: () => copyPath(p)},
             '-',
             {label: t('sess.connectAll', {n}), icon: 'play', fn: () => connectFolder(p)},
             {label: state.collapsed.size ? t('sess.expandAll') : t('sess.collapseAll'), fn: () => {
@@ -517,6 +525,7 @@ $('#sess-tree').addEventListener('contextmenu', (e) => {
         {label: t('common.duplicate'), icon: 'plus', fn: () => editSession({...s, id: '', name: s.name + ' ' + t('sess.copySuffix'), hasPassword: false,
             logonSteps: (s.logonSteps || []).map((st) => ({...st, id: '', hasSecret: false}))})},
         {label: t('sess.moveTo'), icon: 'folder', fn: () => moveSessionDialog(s)},
+        {label: t('sess.copyPath'), icon: 'copy', fn: () => copyPath(s.folder ? s.folder.replace(/^\/+|\/+$/g, '') + '/' + s.name : s.name)},
         '-',
         {label: t('common.delete'), icon: 'close', danger: true, fn: async () => {
             if (await modal(t('sess.deleteTitle'), `<p>${esc(t('sess.deleteBody', {name: s.name}))}</p>`, {okText: t('common.delete'), danger: true})) {

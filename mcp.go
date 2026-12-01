@@ -165,7 +165,7 @@ type tabIn struct {
 }
 
 type openIn struct {
-	Session string `json:"session" jsonschema:"saved session name or id (see list_sessions)"`
+	Session string `json:"session" jsonschema:"saved session name, folder/name path or id (see list_sessions)"`
 	New     bool   `json:"new,omitempty" jsonschema:"open another tab even if this session already has a connected tab (default false: reuse it)"`
 }
 
@@ -180,7 +180,7 @@ type runIn struct {
 
 type multiIn struct {
 	Tabs       []string `json:"tabs,omitempty" jsonschema:"connected tabs: ids or names from list_tabs, or [\"all\"] for every connected tab"`
-	Sessions   []string `json:"sessions,omitempty" jsonschema:"saved session names or ids to open (or reuse) and include"`
+	Sessions   []string `json:"sessions,omitempty" jsonschema:"saved session names, folder/name paths or ids to open (or reuse) and include"`
 	Command    string   `json:"command" jsonschema:"command line to send to every tab; Enter is appended"`
 	TimeoutSec int      `json:"timeout_sec,omitempty" jsonschema:"max seconds to wait per tab (default 30, max 600)"`
 	Expect     string   `json:"expect,omitempty" jsonschema:"optional regex; a tab finishes as soon as its output matches"`
@@ -245,7 +245,7 @@ func (a *App) newMCPServer() *mcp.Server {
 				if x.Kind == "serial" {
 					target = fmt.Sprintf("%s %d", x.ComPort, x.Baud)
 				}
-				fmt.Fprintf(&b, "- %s | id=%s | %s | folder=%s | %s | password_saved=%v | auto_logon=%v\n", x.Name, x.ID, x.Kind, x.Folder, target, x.HasPassword || x.KeyPath != "", hasLogon(x))
+				fmt.Fprintf(&b, "- %s | path=%s | id=%s | %s | folder=%s | %s | password_saved=%v | auto_logon=%v\n", x.Name, sessionPath(x), x.ID, x.Kind, x.Folder, target, x.HasPassword || x.KeyPath != "", hasLogon(x))
 			}
 			if b.Len() == 0 {
 				return text("No saved sessions."), nil, nil
@@ -510,9 +510,19 @@ func (a *App) newMCPServer() *mcp.Server {
 	return s
 }
 
+// sessionPath is "folder/sub/name", what "Copy path" in the session list gives.
+func sessionPath(s Session) string {
+	if f := strings.Trim(s.Folder, "/"); f != "" {
+		return f + "/" + s.Name
+	}
+	return s.Name
+}
+
+// findSession takes a session id, name, or path ("folder/name", from the
+// app's Copy path).
 func (a *App) findSession(q string) (Session, error) {
 	q = strings.TrimSpace(q)
-	var hits []Session
+	var hits, pathHits []Session
 	for _, s := range a.store.Sessions() {
 		if s.ID == q {
 			return s, nil
@@ -520,12 +530,18 @@ func (a *App) findSession(q string) (Session, error) {
 		if strings.EqualFold(s.Name, q) {
 			hits = append(hits, s)
 		}
+		if strings.EqualFold(sessionPath(s), strings.Trim(q, "/")) {
+			pathHits = append(pathHits, s)
+		}
+	}
+	if len(pathHits) == 1 {
+		return pathHits[0], nil
 	}
 	if len(hits) == 1 {
 		return hits[0], nil
 	}
 	if len(hits) > 1 {
-		return Session{}, fmt.Errorf("%d sessions share that name; use the id", len(hits))
+		return Session{}, fmt.Errorf("%d sessions share that name; use the folder/name path or the id", len(hits))
 	}
 	return Session{}, fmt.Errorf("no session %q (see list_sessions)", q)
 }
